@@ -798,7 +798,6 @@ function jumpAndSpeak(markerEl, event) {
   setTimeout(() => bubble.remove(), 1000);
 }
 
-if (normalMarker) normalMarker.addEventListener("click", () => jumpAndSpeak(normalMarker));
 if (clockMarker) clockMarker.addEventListener("click", () => jumpAndSpeak(clockMarker));
 
 /* ========== 8. 照片墙 ========== */
