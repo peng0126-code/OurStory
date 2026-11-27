@@ -1943,3 +1943,332 @@ document.getElementById("coupon-share-btn")?.addEventListener("click", async () 
     alert("生成奖券图片失败，请重试");
   }
 });
+
+/* ========== 28. 刮刮乐 ========== */
+(function initScratchCard() {
+  const card = document.getElementById("scratch-card");
+  const questionEl = document.getElementById("scratch-question");
+  const answerEl = document.getElementById("scratch-answer");
+  const canvas = document.getElementById("scratch-canvas");
+  const hintEl = document.getElementById("scratch-hint");
+  const nextHintEl = document.getElementById("scratch-next-hint");
+  if (!card || !canvas || !questionEl || !answerEl) return;
+
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+
+  // 直接使用 jokes.js 里定义的数据
+  let jokes = typeof JOKES_DATA !== "undefined" ? JOKES_DATA : [];
+  let currentJoke = null; // 记录当前正在显示的题目对象
+  let isRevealed = false;
+  let isSwitching = false;
+  let isDrawing = false;
+  let lastX = null, lastY = null;
+  let checkScheduled = false;
+  let dpr = 1;
+  let canvasW = 0, canvasH = 0;
+
+  if (jokes.length === 0) {
+    questionEl.textContent = "题库加载失败，请检查 jokes.js";
+    return;
+  }
+
+  function getSilverGradient() {
+    const isFun = document.body.classList.contains("theme-fun");
+    return isFun
+      ? ["#1a1410", "#3a2e1e", "#c9a04a", "#5a4630", "#1a1410"]
+      : ["#c8c8c8", "#e8e8e8", "#f5f5f5", "#dcdcdc", "#b8b8b8"];
+  }
+
+  function drawSilverLayer() {
+    const rect = canvas.getBoundingClientRect();
+    if (rect.width === 0 || rect.height === 0) return;
+
+    dpr = window.devicePixelRatio || 1;
+    canvasW = rect.width;
+    canvasH = rect.height;
+    canvas.width = Math.round(canvasW * dpr);
+    canvas.height = Math.round(canvasH * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    const colors = getSilverGradient();
+    const grad = ctx.createLinearGradient(0, 0, canvasW, canvasH);
+    colors.forEach((c, i) => grad.addColorStop(i / (colors.length - 1), c));
+
+    ctx.globalCompositeOperation = "source-over";
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, canvasW, canvasH);
+
+    const isFun = document.body.classList.contains("theme-fun");
+    ctx.fillStyle = isFun ? "rgba(201,160,74,0.18)" : "rgba(255,255,255,0.5)";
+    for (let i = 0; i < 260; i++) {
+      const x = Math.random() * canvasW;
+      const y = Math.random() * canvasH;
+      const r = Math.random() * 1.2 + 0.3;
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.fillStyle = isFun ? "rgba(224,180,88,0.55)" : "rgba(120,120,120,0.35)";
+    ctx.font = `bold ${Math.max(14, canvasW * 0.045)}px "MainFont", sans-serif`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("刮开看答案", canvasW / 2, canvasH / 2);
+
+    canvas.style.opacity = "1";
+    canvas.style.pointerEvents = "auto";
+    isRevealed = false;
+    hintEl?.classList.remove("hidden");
+    nextHintEl?.classList.remove("show");
+  }
+
+  // 修改为接收整道题的对象，而不是索引
+  function renderJoke(joke) {
+    if (!joke) return;
+    currentJoke = joke;
+    questionEl.textContent = joke.q;
+    answerEl.textContent = joke.a;
+    isRevealed = false;
+    lastX = null;
+    lastY = null;
+
+    canvas.style.opacity = "1";
+    canvas.style.pointerEvents = "auto";
+    canvas.style.transition = "none";
+    hintEl?.classList.remove("hidden");
+    nextHintEl?.classList.remove("show");
+
+    ctx.globalCompositeOperation = "source-over";
+    ctx.fillStyle = document.body.classList.contains("theme-fun") ? "#1a1410" : "#c8c8c8";
+    ctx.fillRect(0, 0, canvasW || 1, canvasH || 1);
+
+    requestAnimationFrame(() => {
+      drawSilverLayer();
+    });
+  }
+
+  function getPos(e) {
+    const rect = canvas.getBoundingClientRect();
+    const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+    const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+    return { x: clientX - rect.left, y: clientY - rect.top };
+  }
+
+  function scratchAt(x, y) {
+    if (isRevealed) return;
+    const radius = Math.max(16, canvasW * 0.06);
+    ctx.globalCompositeOperation = "destination-out";
+    ctx.beginPath();
+    ctx.arc(x, y, radius, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (lastX !== null && lastY !== null) {
+      ctx.lineWidth = radius * 1.6;
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      ctx.beginPath();
+      ctx.moveTo(lastX, lastY);
+      ctx.lineTo(x, y);
+      ctx.stroke();
+    }
+    lastX = x;
+    lastY = y;
+
+    scheduleRevealCheck();
+  }
+
+  function scheduleRevealCheck() {
+    if (checkScheduled || isRevealed) return;
+    checkScheduled = true;
+    requestAnimationFrame(() => {
+      checkScheduled = false;
+      checkRevealProgress();
+    });
+  }
+
+  function checkRevealProgress() {
+    if (isRevealed) return;
+    const sw = Math.floor(canvasW / 4);
+    const sh = Math.floor(canvasH / 4);
+    if (sw <= 0 || sh <= 0) return;
+
+    const sx = Math.floor((canvasW - sw) / 2);
+    const sy = Math.floor((canvasH - sh) / 2);
+    let data;
+    try {
+      data = ctx.getImageData(sx * dpr, sy * dpr, sw * dpr, sh * dpr).data;
+    } catch (err) {
+      return;
+    }
+
+    let transparent = 0;
+    const total = data.length / 4;
+    for (let i = 3; i < data.length; i += 4) {
+      if (data[i] < 40) transparent++;
+    }
+    if (transparent / total >= 0.7) revealAll();
+  }
+
+  function revealAll() {
+    if (isRevealed) return;
+    isRevealed = true;
+    canvas.style.transition = "opacity 0.45s ease";
+    canvas.style.opacity = "0";
+    canvas.style.pointerEvents = "none";
+    hintEl?.classList.add("hidden");
+    nextHintEl?.classList.add("show");
+    playSfx("music/soundeff/scratch-done.mp3", 0.5);
+  }
+
+  function goNext() {
+    if (isSwitching || jokes.length === 0) return;
+    isSwitching = true;
+    card.classList.add("switching");
+    playSfx("music/soundeff/page.mp3", 0.4);
+
+    setTimeout(() => {
+      card.classList.remove("switching");
+
+      // 随机抽题逻辑
+      let nextJoke;
+      if (jokes.length === 1) {
+        nextJoke = jokes[0];
+      } else {
+        // 确保不会连续抽到同样的题
+        do {
+          nextJoke = jokes[Math.floor(Math.random() * jokes.length)];
+        } while (nextJoke.q === currentJoke.q);
+      }
+
+      renderJoke(nextJoke);
+      isSwitching = false;
+    }, 340);
+  }
+
+  // 指针事件（鼠标 + 触摸统一走 pointer）
+  canvas.addEventListener("pointerdown", (e) => {
+    if (isRevealed) return;
+    e.preventDefault();
+    isDrawing = true;
+    lastX = null;
+    lastY = null;
+    try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
+    const { x, y } = getPos(e);
+    scratchAt(x, y);
+  });
+
+  canvas.addEventListener("pointermove", (e) => {
+    if (!isDrawing || isRevealed) return;
+    e.preventDefault();
+    const { x, y } = getPos(e);
+    scratchAt(x, y);
+  });
+
+  const endDrawing = (e) => {
+    if (!isDrawing) return;
+    isDrawing = false;
+    lastX = null;
+    lastY = null;
+    try { canvas.releasePointerCapture(e.pointerId); } catch (err) {}
+    checkRevealProgress();
+  };
+  canvas.addEventListener("pointerup", endDrawing);
+  canvas.addEventListener("pointercancel", endDrawing);
+  canvas.addEventListener("pointerleave", endDrawing);
+  canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+
+  // ---- 左滑切题（答案揭示后生效，手机触摸 + 电脑鼠标都支持）----
+  let swipeStartX = 0, swipeStartY = 0, swipeTracking = false;
+
+  // 手机触摸
+  card.addEventListener("touchstart", (e) => {
+    if (!isRevealed || e.touches.length !== 1) return;
+    swipeTracking = true;
+    swipeStartX = e.touches[0].clientX;
+    swipeStartY = e.touches[0].clientY;
+  }, { passive: true });
+
+  card.addEventListener("touchend", (e) => {
+    if (!swipeTracking) return;
+    swipeTracking = false;
+    if (!e.changedTouches.length) return;
+    const dx = e.changedTouches[0].clientX - swipeStartX;
+    const dy = e.changedTouches[0].clientY - swipeStartY;
+    if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) && dx < 0) goNext();
+  }, { passive: true });
+
+  card.addEventListener("touchcancel", () => {
+    swipeTracking = false;
+  }, { passive: true });
+
+  // 电脑鼠标
+  card.addEventListener("pointerdown", (e) => {
+    if (!isRevealed || e.pointerType !== "mouse" || e.button !== 0) return;
+    swipeTracking = true;
+    swipeStartX = e.clientX;
+    swipeStartY = e.clientY;
+  });
+
+  card.addEventListener("pointerup", (e) => {
+    if (!swipeTracking || e.pointerType !== "mouse") return;
+    swipeTracking = false;
+    const dx = e.clientX - swipeStartX;
+    const dy = e.clientY - swipeStartY;
+    if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) && dx < 0) goNext();
+  });
+
+  // 主题切换后重绘银色层颜色
+  document.getElementById("theme-btn")?.addEventListener("click", () => {
+    setTimeout(() => {
+      if (!isRevealed) drawSilverLayer();
+    }, 80);
+  });
+
+  // 窗口尺寸变化：重置画布
+  let resizeTimer = null;
+  window.addEventListener("resize", () => {
+    if (resizeTimer) clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => {
+      if (!isRevealed && jokes.length) drawSilverLayer();
+    }, 200);
+  });
+
+  // 首次渲染：随机抽一题
+  const randomIndex = Math.floor(Math.random() * jokes.length);
+  renderJoke(jokes[randomIndex]);
+})();
+
+/* ========== 29. 游戏说明弹窗 ========== */
+const infoModal = document.getElementById("info-modal");
+
+window.openInfo = function(pageId) {
+  if (!infoModal) return;
+  
+  // 隐藏所有页面
+  document.querySelectorAll(".info-page").forEach(el => el.classList.remove("active"));
+  
+  // 显示目标页面
+  const targetPage = document.getElementById(pageId);
+  if (targetPage) targetPage.classList.add("active");
+  
+  // 显示弹窗
+  infoModal.classList.add("show");
+  document.body.classList.add("hide-buttons");
+};
+
+window.closeInfo = function(e) {
+  if (!infoModal) return;
+  // 如果点击的是弹窗背景，或者点击了关闭按钮
+  if (e && (e.target === infoModal || e.target.classList.contains("info-close"))) {
+    infoModal.classList.remove("show");
+    document.body.classList.remove("hide-buttons");
+  }
+};
+
+// 绑定 ESC 键关闭
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && infoModal && infoModal.classList.contains("show")) {
+    infoModal.classList.remove("show");
+    document.body.classList.remove("hide-buttons");
+  }
+});
