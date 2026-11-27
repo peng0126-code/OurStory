@@ -299,6 +299,10 @@
 </div>
 
 <div class="slot-section">
+  <div class="slot-title-wrap">
+    <div class="slot-title">奖券老虎机</div>
+    <span class="info-icon" onclick="openInfo('info-slot')">i</span>
+  </div>
   <div id="slot-machine" class="slot-machine" title="拉一下">
     <div class="slot-body">
       <!-- 顶部招牌 -->
@@ -320,7 +324,7 @@
 
     <!-- 右侧拉杆 -->
     <div class="slot-lever" id="slot-lever">
-     <div class="slot-lever-base"></div>
+      <div class="slot-lever-base"></div>
       <div class="slot-lever-arm"></div>
       <div class="slot-lever-knob"></div>
     </div>
@@ -346,6 +350,52 @@
     <div class="coupon-actions">
       <button id="coupon-share-btn" class="coupon-btn coupon-btn-share">分享(兑换)</button>
       <button id="coupon-close-btn" class="coupon-btn coupon-btn-close">放弃奖券</button>
+    </div>
+  </div>
+</div>
+
+<!-- 刮刮乐 -->
+<div class="scratch-section">
+  <div class="scratch-title-wrap">
+    <div class="scratch-title">冷笑话刮刮乐</div>
+    <span class="info-icon" onclick="openInfo('info-scratch')">i</span>
+  </div>
+  <div class="scratch-card-wrap">
+    <div class="scratch-card" id="scratch-card">
+      <div class="scratch-question-label">题目</div>
+      <div class="scratch-question" id="scratch-question">加载中...</div>
+      <div class="scratch-answer-area">
+        <div class="scratch-answer" id="scratch-answer"></div>
+        <canvas class="scratch-canvas" id="scratch-canvas"></canvas>
+      </div>
+      <div class="scratch-hint-area">
+        <div class="scratch-hint" id="scratch-hint">用手指或鼠标刮开银色涂层</div>
+        <div class="scratch-next-hint" id="scratch-next-hint">← 向左滑动，下一题</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+
+<!-- 游戏说明弹窗 -->
+<div id="info-modal" class="info-modal" onclick="closeInfo(event)">
+  <div class="info-content" onclick="event.stopPropagation()">
+    <div class="info-close" onclick="closeInfo(event)">×</div>
+    <!-- 老虎机的说明 -->
+    <div id="info-slot" class="info-page">
+      <h3>🎰 奖券老虎机怎么玩？</h3>
+      <p>点击老虎机或右侧拉杆即可开始。</p>
+      <p>当中间三个图案完全相同时，即为中奖！</p>
+      <p>中奖后会随机掉落一张<b>专属奖券</b>，你可以直接截图或者点击分享发给对方兑换奖励。</p>
+      <p style="color: var(--text-light); font-size: 0.85rem; margin-top: 10px;">* 祝你好运！</p>
+    </div>
+
+    <!-- 刮刮乐的说明 -->
+    <div id="info-scratch" class="info-page">
+      <h3>🪙 冷笑话刮刮乐怎么玩？</h3>
+      <p>看了题目后先在内心里想看看答案。</p>
+      <p>内心决定好答案后用鼠标或手指在银色区域滑动，刮开涂层即可看到答案。</p>
+      <p>看到答案后，在卡片上<b>向左滑动</b>，就能进入下一道题目。</p>
     </div>
   </div>
 </div>
@@ -503,7 +553,9 @@
   </div>
 </div>
 
-<script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+<script src="jokes.js"></script>
 <script src="script.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+
 </body>
 </html>
